@@ -1,0 +1,14 @@
+21 1 259:2 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p2 rw
+22 21 259:1 / /boot/efi rw,relatime shared:2 - vfat /dev/nvme0n1p1 rw,fmask=0022
+23 21 252:1 / /home rw,relatime shared:3 - ext4 /dev/mapper/vg-home rw
+24 21 0:45 /@data /data rw,relatime shared:4 - btrfs /dev/sdb1 rw,subvol=/@data
+25 24 0:45 /@snap /data/snapshots rw,relatime shared:5 - btrfs /dev/sdb1 rw,subvol=/@snap
+26 21 8:1 / /mnt/hdd rw,relatime shared:6 - ext4 /dev/sda1 rw
+27 21 7:0 / /snap/core/1 ro,nodev,relatime shared:7 - squashfs /dev/loop0 ro
+28 21 0:50 / /mnt/nas rw,relatime shared:8 - nfs4 server:/export rw
+29 21 0:51 / /run/user/1000/gvfs rw,nosuid shared:9 - fuse.gvfsd-fuse gvfsd-fuse rw
+30 21 259:2 /srv /srv/bind rw,relatime shared:1 - ext4 /dev/nvme0n1p2 rw
+31 21 0:52 / /tmp rw shared:10 - tmpfs tmpfs rw
+32 21 8:18 / /mnt/my\040disk rw,relatime shared:11 - exfat /dev/sdb2 rw
+33 21 7:1 / /mnt/img rw,relatime shared:12 - ext4 /dev/loop1 rw
+34 21 252:0 / /crypt rw,relatime shared:13 - xfs /dev/mapper/cryptdata rw
