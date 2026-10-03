@@ -73,7 +73,8 @@ def bus_names():
 
 
 def pgrep_count():
-    out = subprocess.run(["pgrep", "-fc", "ssd_monitor"],
+    # Match the interpreter command line, not shells that merely mention the name.
+    out = subprocess.run(["pgrep", "-fc", "python3 -P -m ssd_monitor"],
                          capture_output=True, text=True)
     return int(out.stdout.strip() or 0)
 
