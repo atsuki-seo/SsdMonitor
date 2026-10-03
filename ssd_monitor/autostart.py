@@ -1,4 +1,8 @@
-"""Login autostart. The file's existence is the single source of truth."""
+"""Login autostart entry, derived from the "autostart" setting in config.json.
+
+The session only looks at the file, so the file must follow the setting:
+reconcile() creates, refreshes or removes it accordingly.
+"""
 
 import logging
 import os
@@ -59,6 +63,15 @@ def render(bin_exec=None, template=TEMPLATE):
     keyfile.set_string(ENTRY, "Exec", keyfile.get_string(ENTRY, "Exec") + " --background")
     keyfile.set_boolean(ENTRY, "X-GNOME-Autostart-enabled", True)
     return keyfile.to_data()[0]
+
+
+def reconcile(enabled, path=None, bin_exec=None):
+    """Make the autostart file match the setting.
+
+    An enabled entry is always rewritten so that it points at the current
+    launcher (for example after a reinstall to another location).
+    """
+    set_enabled(bool(enabled), path, bin_exec)
 
 
 def is_enabled(path=None):

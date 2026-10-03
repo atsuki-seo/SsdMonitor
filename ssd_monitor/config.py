@@ -1,7 +1,9 @@
 """JSON settings: defaults, validation, corruption recovery and atomic writes.
 
-The autostart flag is intentionally not stored here; the presence of the
-autostart .desktop file is the single source of truth (see autostart.py).
+config.json is the single place where every user setting is kept, including
+"start at login". The autostart .desktop file is derived from the
+"autostart" value (see autostart.reconcile), so the choice survives an
+uninstall/reinstall and a stale launcher path is repaired automatically.
 """
 
 import copy
@@ -27,6 +29,8 @@ DEFAULTS = {
     "warn_free_percent": 15,
     "crit_free_percent": 5,
     "notify": True,
+    # None = not decided yet: taken over from an existing autostart file once.
+    "autostart": None,
     "welcome_shown": False,
 }
 
@@ -110,6 +114,11 @@ def validate(raw):
                 cfg[key] = raw[key]
             else:
                 reject(key)
+    if "autostart" in raw:
+        if raw["autostart"] is None or isinstance(raw["autostart"], bool):
+            cfg["autostart"] = raw["autostart"]
+        else:
+            reject("autostart")
     return cfg
 
 
@@ -130,6 +139,19 @@ def load(path=None):
             log.warning("could not back up broken config: %s", move_exc)
         return copy.deepcopy(DEFAULTS)
     return validate(raw)
+
+
+def update(changes, path=None):
+    """Read-modify-write: apply `changes` to what is on disk now and save.
+
+    Both the resident process (top-bar menu) and the window process write
+    settings; re-reading first keeps one from undoing the other's change.
+    Returns the validated settings that were written.
+    """
+    path = path or default_path()
+    cfg = validate(dict(load(path), **changes))
+    save(cfg, path)
+    return cfg
 
 
 def save(cfg, path=None):

@@ -98,6 +98,28 @@ class ConfigTest(unittest.TestCase):
         replace.assert_called_once()
         self.assertEqual(replace.call_args.args[1], self.path)
 
+    def test_autostart_values(self):
+        self.assertIsNone(config.validate({})["autostart"])
+        self.assertIs(config.validate({"autostart": True})["autostart"], True)
+        self.assertIs(config.validate({"autostart": False})["autostart"], False)
+        with self.assertLogs("ssd_monitor.config", "WARNING"):
+            self.assertIsNone(config.validate({"autostart": "yes"})["autostart"])
+
+    def test_update_rereads_the_file(self):
+        # Two processes each holding an old copy must not undo each other.
+        config.save(dict(config.DEFAULTS, label_format="free_percent"), self.path)
+        cfg = config.update({"autostart": True}, self.path)
+        self.assertEqual(cfg["label_format"], "free_percent")
+        self.assertIs(config.load(self.path)["autostart"], True)
+        cfg = config.update({"units": "iec"}, self.path)
+        self.assertIs(cfg["autostart"], True)
+        self.assertEqual(config.load(self.path)["units"], "iec")
+
+    def test_update_creates_missing_file(self):
+        cfg = config.update({"interval_sec": 60}, self.path)
+        self.assertEqual(cfg["interval_sec"], 60)
+        self.assertEqual(config.load(self.path)["interval_sec"], 60)
+
     def test_defaults_are_not_shared(self):
         cfg = config.load(self.path)
         cfg["targets"].append("/x")

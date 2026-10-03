@@ -43,6 +43,16 @@ class AutostartTest(unittest.TestCase):
         self.assertFalse(autostart.is_enabled(self.path))
         autostart.set_enabled(False, self.path)  # idempotent
 
+    def test_reconcile_follows_the_setting(self):
+        autostart.reconcile(True, self.path, bin_exec="/old/bin/ssd-monitor")
+        autostart.reconcile(True, self.path, bin_exec="/new/bin/ssd-monitor")
+        with open(self.path, encoding="utf-8") as f:
+            self.assertIn("Exec=/new/bin/ssd-monitor --background", f.read())
+        autostart.reconcile(False, self.path)
+        self.assertFalse(autostart.is_enabled(self.path))
+        autostart.reconcile(None, self.path)
+        self.assertFalse(autostart.is_enabled(self.path))
+
 
 if __name__ == "__main__":
     unittest.main()
