@@ -150,9 +150,12 @@ def wait_until(predicate, timeout, interval=0.05):
 class Instance:
     """An ssd-monitor process with an isolated config directory."""
 
-    def __init__(self, cfg=None, background=True, lang=None):
-        self.tmp = tempfile.mkdtemp(prefix="ssdm-verify-")
-        os.makedirs(os.path.join(self.tmp, "ssd-monitor"))
+    def __init__(self, cfg=None, background=True, lang=None, config_home=None):
+        # config_home: reuse a directory (to test what survives a restart);
+        # the caller then owns it and it is not deleted by stop().
+        self.owns_tmp = config_home is None
+        self.tmp = config_home or tempfile.mkdtemp(prefix="ssdm-verify-")
+        os.makedirs(os.path.join(self.tmp, "ssd-monitor"), exist_ok=True)
         if cfg:
             with open(os.path.join(self.tmp, "ssd-monitor", "config.json"), "w") as f:
                 json.dump(cfg, f)
@@ -206,7 +209,8 @@ class Instance:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait()
-        shutil.rmtree(self.tmp, ignore_errors=True)
+        if self.owns_tmp:
+            shutil.rmtree(self.tmp, ignore_errors=True)
 
     def __enter__(self):
         return self.start()

@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Acceptance checks for thresholds, notifications, quit shortcut and autostart:
-AC-05, AC-27, AC-34 and AC-35 (all except the actual re-login).
+AC-05, AC-27, AC-34 and AC-35 (all except the actual re-login), plus
+persistence of settings across restarts and a removed autostart entry.
 
 Every instance runs with an isolated XDG_CONFIG_HOME, so the user's
 settings and ~/.config/autostart are not touched.
 """
 
+import json
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import time
 
 import _harness as h
@@ -163,16 +167,61 @@ def ac35(report):
                    env=dict(os.environ, PYTHONPATH=h.REPO), capture_output=True)
 
 
+def persistence(report):
+    print("Settings persistence: restart and a removed autostart entry (uninstall)")
+    home = tempfile.mkdtemp(prefix="ssdm-verify-")
+    cfg_path = os.path.join(home, "ssd-monitor", "config.json")
+    entry = os.path.join(home, "autostart", DESKTOP_FILE)
+    try:
+        with h.Instance(lang="en", config_home=home) as inst:
+            h.menu_event(inst.pid, h.menu_item_id(inst.pid, "Start at login"))
+            h.wait_until(lambda: os.path.exists(entry), 3)
+            # What the details window does: write config.json, ask for a reload.
+            env = dict(os.environ, XDG_CONFIG_HOME=home, PYTHONPATH=h.REPO)
+            subprocess.run(["/usr/bin/python3", "-P", "-c",
+                            "from ssd_monitor import config; "
+                            "config.update({'label_format': 'free_percent'})"],
+                           env=env, check=True)
+            h.call(APP_ID, "/" + APP_ID.replace(".", "/"), "org.gtk.Actions", "Activate",
+                   ("reload-config", [], {}), "(sava{sv})")
+            label = h.wait_until(lambda: h.sni_prop(inst.pid, "XAyatanaLabel").endswith("%")
+                                 and h.sni_prop(inst.pid, "XAyatanaLabel"), 3)
+        with open(cfg_path) as f:
+            saved = json.load(f)
+        report.check("PERSIST (save)", saved.get("autostart") is True
+                     and saved.get("label_format") == "free_percent" and label,
+                     f"config.json autostart={saved.get('autostart')} "
+                     f"label_format={saved.get('label_format')}, live label={label!r}")
+        os.unlink(entry)  # what uninstall.sh does
+        with h.Instance(lang="en", config_home=home) as inst:
+            label = h.sni_prop(inst.pid, "XAyatanaLabel")
+            checked = any(c[1].get("label") == "Start at login"
+                          and c[1].get("toggle-state") == 1
+                          for c in h.call(h.sni_name(inst.pid), "/MenuBar",
+                                          "com.canonical.dbusmenu", "GetLayout",
+                                          (0, -1, ["label", "toggle-state"]), "(iias)")[1][2])
+            report.check("PERSIST (restart)", os.path.exists(entry) and label.endswith("%")
+                         and checked,
+                         f"autostart entry recreated: {os.path.exists(entry)}, "
+                         f"label={label!r}, menu checkmark: {checked}")
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
 def main():
     import sys
     report = h.Report()
     if sys.argv[1:] == ["ac27"]:
         ac27(report)
         return report.finish()
+    if sys.argv[1:] == ["persist"]:
+        persistence(report)
+        return report.finish()
     ac05(report)
     ac34(report)
     ac27(report)
     ac35(report)
+    persistence(report)
     return report.finish()
 
 
