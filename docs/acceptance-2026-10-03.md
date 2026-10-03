@@ -216,3 +216,20 @@ AC-36: leftovers after uninstall
   [INFO] settings kept at ~/.config/ssd-monitor (use --purge to remove)
 RESULT: PASS
 ```
+
+## Addendum — settings persistence
+
+Added after the run above at the user's request: every setting, including
+start at login, is now kept in `config.json` (written with a re-read of the
+file first), and the autostart entry is regenerated from it whenever the app
+starts or the setting changes. This replaces design 6.7, where the presence
+of the autostart file was the only record and an uninstall/reinstall lost it.
+
+```
+Settings persistence: restart and a removed autostart entry (uninstall)
+  [PASS] PERSIST (save)  config.json autostart=True label_format=free_percent, live label='79%'
+  [PASS] PERSIST (restart)  autostart entry recreated: True, label='79%', menu checkmark: True
+```
+
+All acceptance scripts were re-run after the change and passed (unit tests:
+69 OK).

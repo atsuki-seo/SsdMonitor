@@ -42,7 +42,8 @@ scripts/uninstall.sh
 ```
 
 Removes everything the installer created, the Dock pin and the autostart
-entry. Settings in `~/.config/ssd-monitor/` are kept unless `--purge` is given.
+entry. Settings in `~/.config/ssd-monitor/` are kept unless `--purge` is given,
+so a later install comes back with the same settings, including start at login.
 
 ## Command line
 
@@ -70,10 +71,17 @@ Logs go to stderr (the journal when started from the Shell):
 | `interval_sec` | `30` | Poll interval, 5–600 s |
 | `warn_free_percent` / `crit_free_percent` | `15` / `5` | Free-space thresholds for the warning icon, notification and urgent Dock state |
 | `notify` | `true` | Notify once when a threshold is crossed |
+| `autostart` | `null` | Start at login. `null` means "not decided yet": the first start takes it over from an existing autostart entry |
 
+Every setting, including *Start at login*, lives in this one file. Changes
+from the details window and from the top-bar menu are written immediately
+(atomically, re-reading the file first so neither undoes the other) and
+survive restarts, updates and an uninstall/reinstall. The autostart entry
+`~/.config/autostart/jp.s_atsuki.SsdMonitor.desktop` is generated from the
+`autostart` value each time the app starts or the setting changes, so it is
+recreated after a reinstall and always points at the current launcher.
 Invalid values fall back to their defaults; a corrupt file is moved to
-`config.json.bak`. Start at login is not stored here: the presence of
-`~/.config/autostart/jp.s_atsuki.SsdMonitor.desktop` is the setting.
+`config.json.bak`.
 
 ## Notes
 
