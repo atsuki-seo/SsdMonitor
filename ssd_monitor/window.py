@@ -178,11 +178,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.add_button.set_create_popup_func(self._populate_add_menu)
         add_row = Adw.ActionRow(title=T("set_add_target"), activatable_widget=self.add_button)
         add_row.add_suffix(self.add_button)
-        self._add_group = Gio.SimpleActionGroup()
+        # The window is itself the "win." action map.
         add_action = Gio.SimpleAction.new("add-target", GLib.VariantType.new("s"))
         add_action.connect("activate", lambda _a, param: self.add_target(param.unpack()))
-        self._add_group.add_action(add_action)
-        self.insert_action_group("win", self._add_group)
+        self.add_action(add_action)
 
         for row in (self.target_row, self.format_row, self.units_row, self.interval_row,
                     self.warn_row, self.crit_row, self.notify_row, self.autostart_row,
