@@ -5,11 +5,8 @@
 # Usage: scripts/uninstall.sh [--purge]
 set -euo pipefail
 
-APP_ID=jp.s_atsuki.SsdMonitor
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-if [ -f "$REPO/ssd_monitor/__init__.py" ]; then
-    APP_ID=$(PYTHONPATH="$REPO" /usr/bin/python3 -P -c 'import ssd_monitor; print(ssd_monitor.APP_ID)')
-fi
+APP_ID=$(PYTHONPATH="$REPO" /usr/bin/python3 -P -c 'import ssd_monitor; print(ssd_monitor.APP_ID)')
 DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
 DEST="$DATA_HOME/ssd-monitor"

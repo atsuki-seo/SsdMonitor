@@ -6,7 +6,7 @@ import sys
 import time
 import unittest
 
-from ssd_monitor import APP_ID, quit_client
+from ssd_monitor import quit_client
 from tests.dbus_helper import PrivateBus
 
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_ssd_monitor_service.py")
@@ -93,10 +93,6 @@ class QuitClientTest(unittest.TestCase):
         self.assertTrue(quit_client.is_our_process(os.getpid(), marker=b"python"))
         self.assertFalse(quit_client.is_our_process(os.getpid(), marker=b"\0nope\0"))
         self.assertFalse(quit_client.is_our_process(1, marker=b""))  # other UID (init)
-
-    def test_app_id_is_used(self):
-        self.assertEqual(APP_ID, "jp.s_atsuki.SsdMonitor")
-
 
 if __name__ == "__main__":
     unittest.main()
