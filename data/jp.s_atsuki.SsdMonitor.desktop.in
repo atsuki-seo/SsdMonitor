@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=SSD Monitor
+Name[ja]=SSD モニター
+Comment=Show remaining SSD space in the top bar
+Comment[ja]=SSD の残り容量をトップバーに常時表示
+Exec=@BIN@
+Icon=drive-harddisk-solidstate
+Terminal=false
+Categories=Utility;System;Monitor;
+Keywords=disk;ssd;storage;free;space;
+StartupNotify=false
+StartupWMClass=jp.s_atsuki.SsdMonitor
+SingleMainWindow=true
+X-GNOME-UsesNotifications=true
+Actions=quit;
+
+[Desktop Action quit]
+Name=Quit SSD Monitor
+Name[ja]=SSD モニターを終了
+Exec=@BIN@ --quit
