@@ -10,7 +10,6 @@ monitored filesystem (/ by default).
 import argparse
 import os
 import subprocess
-import tempfile
 import time
 
 import _harness as h
