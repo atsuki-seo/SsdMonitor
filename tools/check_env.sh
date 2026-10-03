@@ -6,6 +6,7 @@ set -u
 fail=0
 ok()   { printf '  [PASS] %s\n' "$1"; }
 ng()   { printf '  [FAIL] %s\n' "$1"; fail=1; }
+warn() { printf '  [WARN] %s\n' "$1"; }
 
 echo "SSD Monitor environment check"
 
@@ -40,10 +41,26 @@ for cmd in gsettings update-desktop-database; do
     if command -v "$cmd" >/dev/null 2>&1; then ok "command: $cmd"; else ng "command: $cmd"; fi
 done
 
-if [ -d /usr/share/gnome-shell/extensions/ubuntu-appindicators@ubuntu.com ]; then
-    ok "AppIndicator extension installed"
+# The top-bar indicator needs a StatusNotifierItem host. On GNOME that is the
+# AppIndicator extension (Ubuntu ships it as ubuntu-appindicators@ubuntu.com,
+# elsewhere it is appindicatorsupport@rgcjonas.gmail.com). Without it the app
+# still runs (Dock, window, quit), so this is only a warning.
+if command -v gdbus >/dev/null 2>&1 && gdbus call --session -d org.freedesktop.DBus \
+        -o /org/freedesktop/DBus -m org.freedesktop.DBus.NameHasOwner \
+        org.kde.StatusNotifierWatcher 2>/dev/null | grep -q true; then
+    ok "StatusNotifierItem host is running (top-bar indicator available)"
 else
-    ng "AppIndicator extension (gnome-shell-extension-appindicator) not installed"
+    found=""
+    for uuid in ubuntu-appindicators@ubuntu.com appindicatorsupport@rgcjonas.gmail.com; do
+        for dir in /usr/share/gnome-shell/extensions "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions"; do
+            [ -d "$dir/$uuid" ] && found="$uuid"
+        done
+    done
+    if [ -n "$found" ]; then
+        warn "AppIndicator extension $found is installed but not running; enable it for the top-bar indicator"
+    else
+        warn "no AppIndicator extension found; the top-bar indicator will not be shown"
+    fi
 fi
 
 if [ "$fail" -eq 0 ]; then

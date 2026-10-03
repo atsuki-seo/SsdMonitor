@@ -13,11 +13,20 @@ import time
 
 import _harness as h
 
-EXTENSION = "ubuntu-appindicators@ubuntu.com"
+KNOWN_EXTENSIONS = ("ubuntu-appindicators@ubuntu.com", "appindicatorsupport@rgcjonas.gmail.com")
 
 
-def extensions(action):
-    subprocess.run(["gnome-extensions", action, EXTENSION], check=True)
+def appindicator_extension():
+    enabled = subprocess.run(["gnome-extensions", "list", "--enabled"], capture_output=True,
+                             text=True, check=True).stdout.split()
+    for uuid in KNOWN_EXTENSIONS:
+        if uuid in enabled:
+            return uuid
+    raise SystemExit("no enabled AppIndicator extension; AC-30 needs one")
+
+
+def extensions(action, uuid):
+    subprocess.run(["gnome-extensions", action, uuid], check=True)
 
 
 def watcher_present():
@@ -26,13 +35,14 @@ def watcher_present():
 
 def ac30(report):
     print("AC-30: disable and re-enable the AppIndicator extension")
+    uuid = appindicator_extension()
     with h.Instance() as inst:
         name = h.sni_name(inst.pid)
         try:
-            extensions("disable")
+            extensions("disable", uuid)
             vanished = h.wait_until(lambda: not watcher_present(), 5)
         finally:
-            extensions("enable")
+            extensions("enable", uuid)
         t0 = time.monotonic()
         back = h.wait_until(lambda: watcher_present() and name in h.watcher_items(), 10,
                             interval=0.05)
