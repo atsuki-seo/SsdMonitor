@@ -13,6 +13,12 @@ packages that ship with the desktop: no `sudo`, no `apt install`, no build step.
 - **Details window**: usage per volume and all settings. Closing the window
   keeps the app running in the top bar.
 
+The resident process does not load GTK (about 25 MB RSS). The details window
+is a short-lived child process (`ssd-monitor --window`) that exits when the
+window is closed, so opening it never makes the resident process grow. Settings
+changed in the window are saved to the JSON file and the resident process is
+told to reload them over D-Bus.
+
 ## Install
 
 ```bash
