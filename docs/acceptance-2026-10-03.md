@@ -55,7 +55,7 @@ desktop (checklist below).
 | AC-30 | required | PASS | Extension disabled (watcher vanished) and re-enabled: re-registered after 0.06 s |
 | AC-31 | required | PASS | Second `ssd-monitor` exited 0 after 0.06 s, the first one opened the window, one resident process |
 | AC-32 | required | PASS | Unmounted target: menu row `… 未接続`, label `--`, no traceback; fixture tests cover unmount races |
-| AC-33 | required | PASS | Installed instance, window opened and closed 10 times right after the baseline, then 60 min idle at the default 30 s interval: RSS 23.0 → 23.2 MB (+0.27 MB, anonymous 10.7 → 10.7 MB), CPU average 0.002 % |
+| AC-33 | required | PASS | Installed instance, window opened and closed 10 times right after the baseline, then 60 min idle at the configured poll interval: RSS 23.0 → 23.2 MB (+0.27 MB, anonymous 10.7 → 10.7 MB), CPU average 0.002 % |
 | AC-34 | recommended | PASS | One `AddNotification('severity-/')` over three polls below the threshold; re-notification after recovery: `SeverityTrackerTest` |
 | AC-35 | required | PASS (simulated) + **USER** | Menu toggle creates/removes a valid autostart entry with `--background` and no `Actions`; launching that entry as the session would leaves the app resident with no window. A real re-login is on the checklist |
 | AC-36 | required | PASS | `tools/verify_uninstall.sh` (and again with `--purge`): app files, launcher, desktop entry, autostart entry, Dock pin, process and bus name all gone; settings kept without `--purge`, removed with it. Running `install.sh` twice left exactly one Dock pin |
