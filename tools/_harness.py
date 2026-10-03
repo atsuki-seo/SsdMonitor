@@ -73,8 +73,15 @@ def bus_names():
 
 
 def pgrep_count():
-    # Match the interpreter command line, not shells that merely mention the name.
-    out = subprocess.run(["pgrep", "-fc", "python3 -P -m ssd_monitor"],
+    """Resident instances. The details window is a separate, transient child
+    process (`--window`) and is counted by window_process_count()."""
+    out = subprocess.run(["pgrep", "-fc", "python3 -P -m ssd_monitor( --background)?$"],
+                         capture_output=True, text=True)
+    return int(out.stdout.strip() or 0)
+
+
+def window_process_count():
+    out = subprocess.run(["pgrep", "-fc", "python3 -P -m ssd_monitor --window$"],
                          capture_output=True, text=True)
     return int(out.stdout.strip() or 0)
 

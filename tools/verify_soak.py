@@ -8,8 +8,9 @@ less than 10 MB and the average CPU use stays below 0.5 %.
 Usage: tools/verify_soak.py [--duration SEC] [--sample SEC] [--log FILE]
                             [--cycle-window N]
 
---cycle-window opens and closes the details window N times first (via the
-app's D-Bus actions and libwnck) so leaks in that path show up as RSS growth.
+--cycle-window opens and closes the details window N times right after the
+baseline sample (via the app's D-Bus actions and libwnck), so the one-off cost
+of showing the window and any leak in that path count as RSS growth.
 """
 
 import argparse
@@ -76,13 +77,14 @@ def main():
                          "(ssd-monitor --background)")
     os.makedirs(os.path.dirname(args.log), exist_ok=True)
     report = h.Report()
-    if args.cycle_window:
-        print(f"opening and closing the window {args.cycle_window} times")
-        cycle_window(args.cycle_window)
-
+    # The baseline is taken before any window cycling, so whatever opening the
+    # window costs counts towards the growth limit.
     start = time.monotonic()
     rss0, cpu0 = rss_kb(pid), cpu_seconds(pid)
     anon0 = status_kb(pid, "RssAnon")
+    if args.cycle_window:
+        print(f"opening and closing the window {args.cycle_window} times")
+        cycle_window(args.cycle_window)
     peak = rss0
     print(f"pid {pid}: start RSS {rss0 / 1024:.1f} MB; sampling every {args.sample}s "
           f"for {args.duration}s -> {args.log}", flush=True)
