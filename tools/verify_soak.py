@@ -27,12 +27,16 @@ RSS_LIMIT_KB = 10 * 1024
 CPU_LIMIT_PERCENT = 0.5
 
 
-def rss_kb(pid):
+def status_kb(pid, key):
     with open(f"/proc/{pid}/status") as f:
         for line in f:
-            if line.startswith("VmRSS:"):
+            if line.startswith(key + ":"):
                 return int(line.split()[1])
-    raise RuntimeError("VmRSS not found")
+    raise RuntimeError(f"{key} not found")
+
+
+def rss_kb(pid):
+    return status_kb(pid, "VmRSS")
 
 
 def cpu_seconds(pid):
@@ -78,6 +82,7 @@ def main():
 
     start = time.monotonic()
     rss0, cpu0 = rss_kb(pid), cpu_seconds(pid)
+    anon0 = status_kb(pid, "RssAnon")
     peak = rss0
     print(f"pid {pid}: start RSS {rss0 / 1024:.1f} MB; sampling every {args.sample}s "
           f"for {args.duration}s -> {args.log}", flush=True)
@@ -89,8 +94,9 @@ def main():
                 return report.finish()
             rss, cpu = rss_kb(pid), cpu_seconds(pid)
             peak = max(peak, rss)
+            anon = status_kb(pid, "RssAnon")
             log.write(json.dumps({"t": round(elapsed, 1), "pid": pid, "rss_kb": rss,
-                                  "cpu_s": round(cpu, 3)}) + "\n")
+                                  "rss_anon_kb": anon, "cpu_s": round(cpu, 3)}) + "\n")
             log.flush()
             if elapsed >= args.duration:
                 break
@@ -101,6 +107,8 @@ def main():
     report.check("AC-33 (RSS)", growth < RSS_LIMIT_KB,
                  f"RSS {rss0 / 1024:.1f} -> {rss / 1024:.1f} MB "
                  f"(growth {growth / 1024:+.2f} MB, peak {peak / 1024:.1f} MB)")
+    print(f"  [INFO] anonymous RSS {anon0 / 1024:.1f} -> {anon / 1024:.1f} MB "
+          "(file-backed pages are shared libraries and may be reclaimed/re-faulted)")
     report.check("AC-33 (CPU)", cpu_pct < CPU_LIMIT_PERCENT,
                  f"average CPU {cpu_pct:.3f}% over {elapsed / 60:.1f} min")
     return report.finish()
