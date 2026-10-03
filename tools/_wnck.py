@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """One-shot window helper (libwnck keeps stale objects in long-lived processes).
 
-Usage: _wnck.py count|close WM_CLASS
+Usage: _wnck.py count|close|geometry|raise|maximize WM_CLASS
+       _wnck.py focus XID
 """
 
 import sys
@@ -18,11 +19,32 @@ Gtk.init([])
 command, wm_class = sys.argv[1], sys.argv[2]
 screen = Wnck.Screen.get_default()
 screen.force_update()
+timestamp = GdkX11.x11_get_server_time(Gdk.get_default_root_window())
+if command == "focus":
+    for window in screen.get_windows():
+        if window.get_xid() == int(wm_class):
+            window.activate(timestamp)
+    Gdk.flush()
+    sys.exit(0)
 matches = [w for w in screen.get_windows() if w.get_class_group_name() == wm_class]
 if command == "close":
     # Same request the Dock's "Quit" item ends up sending (_NET_CLOSE_WINDOW).
-    timestamp = GdkX11.x11_get_server_time(Gdk.get_default_root_window())
     for window in matches:
         window.close(timestamp)
     Gdk.flush()
+elif command == "geometry":
+    for window in matches:
+        print(*window.get_client_window_geometry())
+    sys.exit(0)
+elif command == "maximize":
+    for window in matches:
+        window.maximize()
+    Gdk.flush()
+elif command == "raise":
+    active = screen.get_active_window()
+    for window in matches:
+        window.activate(timestamp)
+    Gdk.flush()
+    print(active.get_xid() if active else 0)
+    sys.exit(0)
 print(len(matches))

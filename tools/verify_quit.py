@@ -65,6 +65,7 @@ def check_clean(report, ac, pid, budget=1.0):
 
 
 def launch_quit_action():
+    h.require_current_install()
     info = h.desktop_app_info()
     if info is None:
         raise SystemExit("desktop file not installed; run scripts/install.sh first")

@@ -99,9 +99,34 @@ def menu_event(pid, item_id, event="clicked"):
 
 
 def launcher_command():
-    if os.access(INSTALLED_LAUNCHER, os.X_OK):
-        return [INSTALLED_LAUNCHER]
+    """Run the code in this checkout (PYTHONPATH=REPO is set by Instance)."""
     return ["/usr/bin/python3", "-P", "-m", "ssd_monitor"]
+
+
+def stale_installed_files():
+    """Files whose installed copy differs from the checkout (empty = up to date)."""
+    import filecmp
+    dest = os.path.join(os.environ.get("XDG_DATA_HOME") or
+                        os.path.expanduser("~/.local/share"), "ssd-monitor")
+    stale = []
+    for sub in ("ssd_monitor", "data"):
+        src_dir = os.path.join(REPO, sub)
+        for name in sorted(os.listdir(src_dir)):
+            src = os.path.join(src_dir, name)
+            if os.path.isfile(src):
+                dst = os.path.join(dest, sub, name)
+                if not os.path.exists(dst) or not filecmp.cmp(src, dst, shallow=False):
+                    stale.append(f"{sub}/{name}")
+    return stale
+
+
+def require_current_install():
+    if not os.access(INSTALLED_LAUNCHER, os.X_OK):
+        raise SystemExit("not installed; run scripts/install.sh first")
+    stale = stale_installed_files()
+    if stale:
+        raise SystemExit("installed copy is out of date (" + ", ".join(stale)
+                         + "); run scripts/install.sh first")
 
 
 def wait_until(predicate, timeout, interval=0.05):

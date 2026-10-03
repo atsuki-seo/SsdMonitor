@@ -68,6 +68,7 @@ def launch(info, ctx, devnull, saved):
 
 
 def main():
+    h.require_current_install()
     report = h.Report()
     info = h.desktop_app_info()
     if info is None:
