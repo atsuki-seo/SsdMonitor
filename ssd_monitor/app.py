@@ -34,7 +34,7 @@ class SsdMonitorApp(Adw.Application):
         self.menu = None
         self.launcher = None
         self._timer = 0
-        self._severity = {}
+        self._severity = model.SeverityTracker()
         self._unavailable = set()
         self._mount_monitor = None
         self._quitting = False
@@ -183,7 +183,7 @@ class SsdMonitorApp(Adw.Application):
             label_status = next(
                 (s for s in self.statuses if s.mount == self.cfg["label_target"]), None)
         if worst is None:
-            worst = max(self._severity.values(), default=Severity.OK)
+            worst = self._severity.worst(self.statuses)
         if label_status is not None and label_status.available:
             self.launcher.update(label_status.used_fraction, True,
                                  worst >= Severity.CRITICAL)
@@ -200,25 +200,14 @@ class SsdMonitorApp(Adw.Application):
                 log.info("%s is available again", status.mount)
 
     def _update_severity(self, statuses):
-        cfg = self.cfg
-        mounts = {s.mount for s in statuses}
-        for mount in [m for m in self._severity if m not in mounts]:
-            self._severity.pop(mount)
-            self.withdraw_notification(f"severity-{mount}")
-        for status in statuses:
-            if not status.available:
-                continue
-            previous = self._severity.get(status.mount, Severity.OK)
-            current = model.evaluate_severity(status.free_percent, previous,
-                                              cfg["warn_free_percent"],
-                                              cfg["crit_free_percent"])
-            self._severity[status.mount] = current
-            if current > previous:
-                self._notify(status, current)
-            elif current < previous:
-                self.withdraw_notification(f"severity-{status.mount}")
-        return max((self._severity.get(s.mount, Severity.OK)
-                    for s in statuses if s.available), default=Severity.OK)
+        by_mount = {s.mount: s for s in statuses}
+        for event, mount, severity in self._severity.update(
+                statuses, self.cfg["warn_free_percent"], self.cfg["crit_free_percent"]):
+            if event == "notify":
+                self._notify(by_mount[mount], severity)
+            else:
+                self.withdraw_notification(f"severity-{mount}")
+        return self._severity.worst(statuses)
 
     def _notify(self, status, severity):
         if not self.cfg["notify"]:
@@ -260,7 +249,9 @@ class SsdMonitorApp(Adw.Application):
             self._schedule()
         if threshold_changed:
             # Re-evaluate from scratch so a raised threshold notifies at once.
-            self._severity = {m: Severity.OK for m in self._severity}
+            for mount in self._severity.levels:
+                self.withdraw_notification(f"severity-{mount}")
+            self._severity.reset()
         self.refresh()
         return self.cfg
 
