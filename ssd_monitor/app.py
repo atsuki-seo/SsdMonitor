@@ -302,6 +302,10 @@ class SsdMonitorApp(Adw.Application):
 
 
 def run(background=False):
+    # WM_CLASS (X11) comes from the prgname; it must equal StartupWMClass so the
+    # Shell ties the window to our .desktop file and Dock icon.
+    GLib.set_prgname(APP_ID)
+    GLib.set_application_name(T("app_name"))
     app = SsdMonitorApp()
     argv = ["ssd-monitor"] + (["--background"] if background else [])
     return app.run(argv)
