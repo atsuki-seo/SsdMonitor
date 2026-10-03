@@ -146,3 +146,42 @@ def evaluate_severity(free_percent, previous, warn, crit, hysteresis=1.0):
     if free_percent < warn_line:
         return Severity.WARNING
     return Severity.OK
+
+
+class SeverityTracker:
+    """Per-mount severity with hysteresis, reporting notification events.
+
+    update() returns a list of (event, mount, severity) where event is
+    "notify" when a mount gets worse and "withdraw" when it improves or
+    disappears. A mount that stays at the same level produces nothing, so a
+    notification is shown once per drop below a threshold.
+    """
+
+    def __init__(self):
+        self.levels = {}
+
+    def reset(self):
+        """Forget history (e.g. after thresholds change) without losing mounts."""
+        self.levels = {mount: Severity.OK for mount in self.levels}
+
+    def update(self, statuses, warn, crit):
+        events = []
+        mounts = {s.mount for s in statuses}
+        for mount in [m for m in self.levels if m not in mounts]:
+            del self.levels[mount]
+            events.append(("withdraw", mount, Severity.OK))
+        for status in statuses:
+            if not status.available:
+                continue
+            previous = self.levels.get(status.mount, Severity.OK)
+            current = evaluate_severity(status.free_percent, previous, warn, crit)
+            self.levels[status.mount] = current
+            if current > previous:
+                events.append(("notify", status.mount, current))
+            elif current < previous:
+                events.append(("withdraw", status.mount, current))
+        return events
+
+    def worst(self, statuses):
+        return max((self.levels.get(s.mount, Severity.OK) for s in statuses if s.available),
+                   default=Severity.OK)

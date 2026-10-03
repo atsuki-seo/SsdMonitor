@@ -1,8 +1,8 @@
 import unittest
 
 from ssd_monitor import strings
-from ssd_monitor.model import (DiskStatus, Severity, evaluate_severity, format_bytes,
-                               format_label, menu_line)
+from ssd_monitor.model import (DiskStatus, Severity, SeverityTracker, evaluate_severity,
+                               format_bytes, format_label, menu_line)
 
 GB = 10 ** 9
 GIB = 1 << 30
@@ -90,6 +90,49 @@ class SeverityTest(unittest.TestCase):
     def test_escalation_is_immediate(self):
         self.assertEqual(self.ev(4.0, Severity.WARNING), Severity.CRITICAL)
         self.assertEqual(self.ev(4.0, Severity.OK), Severity.CRITICAL)
+
+
+def disk(mount, free_pct, available=True):
+    return DiskStatus(mount=mount, available=available, free_bytes=int(free_pct * 10),
+                      used_bytes=int((100 - free_pct) * 10), total_bytes=1000)
+
+
+class SeverityTrackerTest(unittest.TestCase):
+    def setUp(self):
+        self.tracker = SeverityTracker()
+
+    def step(self, *statuses):
+        return self.tracker.update(list(statuses), 15, 5)
+
+    def test_notifies_once_while_below(self):
+        self.assertEqual(self.step(disk("/", 50)), [])
+        self.assertEqual(self.step(disk("/", 10)), [("notify", "/", Severity.WARNING)])
+        self.assertEqual(self.step(disk("/", 10)), [])
+        self.assertEqual(self.step(disk("/", 14.5)), [])
+
+    def test_renotifies_after_recovery(self):
+        self.step(disk("/", 10))
+        self.assertEqual(self.step(disk("/", 15.5)), [])        # inside hysteresis band
+        self.assertEqual(self.step(disk("/", 16)), [("withdraw", "/", Severity.OK)])
+        self.assertEqual(self.step(disk("/", 10)), [("notify", "/", Severity.WARNING)])
+
+    def test_escalation_and_partial_recovery(self):
+        self.step(disk("/", 10))
+        self.assertEqual(self.step(disk("/", 3)), [("notify", "/", Severity.CRITICAL)])
+        self.assertEqual(self.step(disk("/", 7)), [("withdraw", "/", Severity.WARNING)])
+        self.assertEqual(self.tracker.worst([disk("/", 7)]), Severity.WARNING)
+
+    def test_unavailable_keeps_level_and_removed_mount_withdraws(self):
+        self.step(disk("/data", 3))
+        self.assertEqual(self.step(disk("/data", 0, available=False)), [])
+        self.assertEqual(self.tracker.levels["/data"], Severity.CRITICAL)
+        self.assertEqual(self.tracker.worst([disk("/data", 0, available=False)]), Severity.OK)
+        self.assertEqual(self.step(disk("/", 50)), [("withdraw", "/data", Severity.OK)])
+
+    def test_reset_renotifies(self):
+        self.step(disk("/", 10))
+        self.tracker.reset()
+        self.assertEqual(self.step(disk("/", 10)), [("notify", "/", Severity.WARNING)])
 
 
 if __name__ == "__main__":
