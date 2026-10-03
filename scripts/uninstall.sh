@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Remove everything install.sh created. Settings are kept unless --purge.
+# Remove everything install.sh created. Settings (including "start at login",
+# which is restored by the next install) are kept unless --purge.
 #
 # Usage: scripts/uninstall.sh [--purge]
 set -euo pipefail

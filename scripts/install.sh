@@ -74,12 +74,11 @@ if sys.argv[1] not in favorites:
 PIN
 fi
 
-autostart_file="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/$APP_ID.desktop"
-if [ "$autostart" -eq 1 ] || [ -e "$autostart_file" ]; then
-    # (Re)generate so an existing entry also points at the current launcher.
+if [ "$autostart" -eq 1 ]; then
+    # Recorded in config.json; the app creates the autostart entry when it starts.
     echo "==> Enabling start at login"
     PYTHONPATH="$DEST" "$PY" -P -c \
-        'from ssd_monitor import autostart; autostart.set_enabled(True)'
+        'from ssd_monitor import config; config.update({"autostart": True})'
 fi
 
 echo "==> Starting in the background"
