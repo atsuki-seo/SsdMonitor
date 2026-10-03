@@ -48,6 +48,10 @@ class SsdMonitorApp(Gio.Application):
         Gio.Application.do_startup(self)
         self.hold()
         self.cfg = config.load()
+        if self.cfg["autostart"] is None:
+            # First start with this setting: keep whatever the file says today.
+            self._save({"autostart": autostart.is_enabled()})
+        self._apply_autostart()
 
         # Exported on org.gtk.Actions: used by --quit, by notifications and
         # by the window process.
@@ -178,7 +182,7 @@ class SsdMonitorApp(Gio.Application):
             Status="NeedsAttention" if worst >= Severity.CRITICAL else "Active",
             ToolTip=("", [], T("app_name"), tooltip))
         self.menu.set_lines([(s.mount, model.menu_line(s, cfg["units"])) for s in statuses])
-        self.menu.set_autostart(autostart.is_enabled())
+        self.menu.set_autostart(bool(cfg["autostart"]))
         self._send_launcher(label_status, worst)
 
     def _send_launcher(self, label_status=None, worst=None):
@@ -239,6 +243,8 @@ class SsdMonitorApp(Gio.Application):
         """Re-read the settings after the window process saved them."""
         old = self.cfg
         self.cfg = config.load()
+        if self.cfg["autostart"] != old["autostart"]:
+            self._apply_autostart()
         if self.cfg["interval_sec"] != old["interval_sec"]:
             self._schedule()
         if (self.cfg["warn_free_percent"], self.cfg["crit_free_percent"]) != (
@@ -250,11 +256,23 @@ class SsdMonitorApp(Gio.Application):
         self.refresh()
 
     def set_autostart(self, enabled):
+        """Top-bar menu toggle: store the choice, then follow it with the file."""
+        self._save({"autostart": bool(enabled)})
+        self._apply_autostart()
+        self.menu.set_autostart(bool(self.cfg["autostart"]))
+
+    def _save(self, changes):
         try:
-            autostart.set_enabled(enabled)
+            self.cfg = config.update(changes)
         except OSError as exc:
-            log.warning("could not change autostart: %s", exc)
-        self.menu.set_autostart(autostart.is_enabled())
+            log.warning("could not save config: %s", exc)
+            self.cfg = config.validate(dict(self.cfg, **changes))
+
+    def _apply_autostart(self):
+        try:
+            autostart.reconcile(self.cfg["autostart"])
+        except OSError as exc:
+            log.warning("could not update the autostart entry: %s", exc)
 
     # -- window process ----------------------------------------------------
 

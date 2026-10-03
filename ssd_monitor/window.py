@@ -15,7 +15,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import APP_ID, OBJECT_PATH, VERSION, autostart, config, model, probe  # noqa: E402
+from . import APP_ID, OBJECT_PATH, VERSION, config, model, probe  # noqa: E402
 from .strings import T  # noqa: E402
 
 log = logging.getLogger(__name__)
@@ -217,14 +217,14 @@ class MainWindow(Adw.ApplicationWindow):
             self.warn_row.set_value(cfg["warn_free_percent"])
             self.crit_row.set_value(cfg["crit_free_percent"])
             self.notify_row.set_active(cfg["notify"])
-            self.autostart_row.set_active(autostart.is_enabled())
+            self.autostart_row.set_active(bool(cfg["autostart"]))
         finally:
             self._syncing = False
 
     def sync_autostart(self):
         self._syncing = True
         try:
-            self.autostart_row.set_active(autostart.is_enabled())
+            self.autostart_row.set_active(bool(self.app.cfg["autostart"]))
         finally:
             self._syncing = False
 
@@ -396,6 +396,8 @@ class WindowApp(Adw.Application):
     # -- used by MainWindow ------------------------------------------------
 
     def refresh(self):
+        # Pick up changes made from the top-bar menu (start at login).
+        self.cfg = config.load()
         try:
             self.statuses = probe.measure(self.cfg["targets"])
         except Exception:  # noqa: BLE001 - keep the window alive
@@ -409,13 +411,15 @@ class WindowApp(Adw.Application):
         self.refresh()
 
     def update_config(self, **changes):
-        cleaned = config.validate(dict(self.cfg, **changes))
-        interval_changed = cleaned["interval_sec"] != self.cfg["interval_sec"]
-        self.cfg = cleaned
         try:
-            config.save(self.cfg)
+            cleaned = config.update(changes)
         except OSError as exc:
             log.warning("could not save config: %s", exc)
+            cleaned = config.validate(dict(self.cfg, **changes))
+        interval_changed = cleaned["interval_sec"] != self.cfg["interval_sec"]
+        self.cfg = cleaned
+        # The resident process re-reads the file and, for "autostart",
+        # creates or removes the autostart entry.
         self.request("reload-config")
         if interval_changed and self._timer:
             GLib.source_remove(self._timer)
@@ -424,13 +428,7 @@ class WindowApp(Adw.Application):
         return self.cfg
 
     def set_autostart(self, enabled):
-        try:
-            autostart.set_enabled(enabled)
-        except OSError as exc:
-            log.warning("could not change autostart: %s", exc)
-        self.request("refresh")  # updates the checkmark in the top-bar menu
-        if self.window is not None:
-            self.window.sync_autostart()
+        self.update_config(autostart=bool(enabled))
 
     def quit_all(self):
         self.request("quit")
