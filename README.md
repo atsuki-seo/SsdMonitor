@@ -31,9 +31,17 @@ launcher `~/.local/bin/ssd-monitor` and the desktop entry
 `~/.local/share/applications/jp.s_atsuki.SsdMonitor.desktop`, pins it and
 starts it in the background. Running it again updates an existing install.
 
-Requirements (all preinstalled on Ubuntu 24.04 desktop): `python3-gi`,
-`gir1.2-gtk-4.0`, `gir1.2-adw-1`, `gir1.2-dbusmenu-glib-0.4` and the enabled
-*Ubuntu AppIndicators* extension. `tools/check_env.sh` verifies them.
+Requirements (all preinstalled on Ubuntu 24.04 desktop): the system Python 3
+(`/usr/bin/python3`, used on purpose so that a pip or pyenv Python without
+PyGObject is never picked up), `python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`
+and `gir1.2-dbusmenu-glib-0.4`. The top-bar indicator needs an AppIndicator
+host: Ubuntu's *Ubuntu AppIndicators* extension, or *AppIndicator and
+KStatusNotifierItem Support* on other GNOME distributions. Without one the app
+still runs (Dock, window, quit) and the window says what is missing.
+`tools/check_env.sh` verifies all of this.
+
+Tested on Ubuntu 24.04 (GNOME 46, X11). Nothing is X11-specific in the app
+itself; some acceptance scripts in `tools/` drive windows through X11.
 
 ## Uninstall
 

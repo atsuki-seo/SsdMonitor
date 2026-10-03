@@ -6,6 +6,10 @@ driver), Python 3.12.3, GTK 4.14.5, libadwaita 1.5.0,
 Root filesystem: ext4 on an NVMe SSD partition. **Do Not Disturb was on** for
 the whole run.
 
+The criterion IDs (AC-xx) come from the project's acceptance criteria; each
+row below states what was checked and how. Home directory paths in the
+console output are shortened to `~`.
+
 Every automated check below was run on the final code (the commit that adds
 this file) with `tools/verify_*.py`; the full console output is reproduced in the
 appendix.
@@ -77,13 +81,13 @@ desktop (checklist below).
 
 ## Findings during acceptance
 
-- **F1 — GTK in the resident process (risk K1 materialised).** With GTK 4 in
+- **F1 — GTK in the resident process (memory).** With GTK 4 in
   the resident process the idle RSS was ~145 MB: on X11 GDK initialises GL at
   start-up (GPU driver and `libLLVM.so.20.1`, 42 MB). The first time the window
   was drawn RSS grew by another 61–63 MB, and it kept creeping with further
   open/close cycles (115 → 136 MB over eight cycles even with GL disabled). The
   first one-hour soak was invalidated by exactly this (148 → 212 MB after one
-  window open). Following the K1 fallback in the design, the resident process
+  window open). The resident process
   is now a plain `Gio.Application` (23–24 MB) and the window is a separate
   `--window` process that exits when closed. Quit paths are unchanged. As a
   consequence a second `python3 -m ssd_monitor --window` process exists while
@@ -95,12 +99,12 @@ desktop (checklist below).
   (`ubuntu-dock@ubuntu.com/appIconIndicators.js:53-54`; the remote model is
   managed in `docking.js:1686-1702`). This is Dock behaviour, not ours; our
   `Update` signals are sent regardless.
-- **F3 — K2 resolved.** `Dbusmenu.Server` and the Gio-published SNI share the
+- **F3 — one bus connection is enough.** `Dbusmenu.Server` and the Gio-published SNI share the
   application's session connection without problems.
-- **F4 — K3 resolved.** The AppIndicator extension calls `AboutToShow(0)` on
+- **F4 — when `AboutToShow` arrives.** The AppIndicator extension calls `AboutToShow(0)` on
   the root item once while building the menu right after registration
   (`dbusMenu.js:876-877`) and every time the menu opens (`dbusMenu.js:946-947`).
-  AC-04 therefore holds as specified; `verify_label.py` waits for the initial
+  Refreshing on `AboutToShow` (AC-04) therefore works as intended; `verify_label.py` waits for the initial
   call before measuring.
 - **F5 — WM_CLASS.** GTK derives `WM_CLASS` from the prgname, which defaulted to
   the launcher name `ssd-monitor`; the Shell then could not tie the window to the
@@ -222,8 +226,8 @@ RESULT: PASS
 Added after the run above at the user's request: every setting, including
 start at login, is now kept in `config.json` (written with a re-read of the
 file first), and the autostart entry is regenerated from it whenever the app
-starts or the setting changes. This replaces design 6.7, where the presence
-of the autostart file was the only record and an uninstall/reinstall lost it.
+starts or the setting changes. Previously the presence of the autostart file was the only record of
+the choice, so an uninstall/reinstall lost it.
 
 ```
 Settings persistence: restart and a removed autostart entry (uninstall)
