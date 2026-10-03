@@ -1,8 +1,13 @@
 """Details window with per-volume usage and settings.
 
-The window is created on demand and destroyed when closed; the resident
-process keeps running in the top bar.
+Runs as its own short-lived process (`ssd-monitor --window`), started by the
+resident app. Closing the window ends the process, so GTK's memory goes with
+it and the resident process stays small. Settings are written to the JSON
+file and the resident app is told to reload them over D-Bus.
 """
+
+import logging
+import signal
 
 import gi
 
@@ -10,8 +15,11 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import autostart, config, model, probe  # noqa: E402
+from . import APP_ID, OBJECT_PATH, VERSION, autostart, config, model, probe  # noqa: E402
 from .strings import T  # noqa: E402
+
+log = logging.getLogger(__name__)
+WATCHER_NAME = "org.kde.StatusNotifierWatcher"
 
 _CSS = b"""
 levelbar.ssd-usage block.filled.ssd-ok { background-color: @accent_bg_color; }
@@ -133,7 +141,7 @@ class MainWindow(Adw.ApplicationWindow):
         view.add_top_bar(self.welcome_banner)
         self.set_content(view)
 
-        self.set_watcher_present(app.sni.watcher_present if app.sni else False)
+        self.set_watcher_present(app.watcher_present)
         if not app.cfg.get("welcome_shown"):
             self.welcome_banner.set_revealed(True)
             app.update_config(welcome_shown=True)
@@ -298,3 +306,160 @@ class MainWindow(Adw.ApplicationWindow):
             card.set_thresholds(cfg["warn_free_percent"], cfg["crit_free_percent"])
             card.remove_button.set_sensitive(len(statuses) > 1)
             card.update(status, cfg["units"])
+
+
+class WindowApp(Adw.Application):
+    """Owns the window, the local measurements and the link to the resident app."""
+
+    def __init__(self):
+        # NON_UNIQUE: the resident process owns APP_ID on the bus. Using the
+        # same application id keeps the window tied to our desktop entry.
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.cfg = dict(config.DEFAULTS)
+        self.statuses = []
+        self.watcher_present = False
+        self.window = None
+        self._timer = 0
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        self.cfg = config.load()
+        for name, callback in (("quit", self.quit_all), ("refresh", self.refresh_all),
+                               ("about", self.show_about)):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", lambda _a, _p, cb=callback: cb())
+            self.add_action(action)
+        self.set_accels_for_action("app.quit", ["<Control>q"])
+        self.set_accels_for_action("app.refresh", ["F5", "<Control>r"])
+        conn = self.get_dbus_connection()
+        self.watcher_present = bool(conn and _name_has_owner(conn, WATCHER_NAME))
+        if conn is not None:
+            Gio.bus_watch_name_on_connection(conn, WATCHER_NAME, Gio.BusNameWatcherFlags.NONE,
+                                             lambda *_: self._set_watcher(True),
+                                             lambda *_: self._set_watcher(False))
+            # Leave together with the resident app (quit, crash or logout).
+            Gio.bus_watch_name_on_connection(conn, APP_ID, Gio.BusNameWatcherFlags.NONE,
+                                             None, lambda *_: self.quit())
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self._on_present)
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, self._on_term)
+
+    def do_activate(self):
+        if self.window is None:
+            self.refresh()
+            self.window = MainWindow(self)
+            self.window.connect("close-request", self._on_close)
+            self._timer = GLib.timeout_add_seconds(self.cfg["interval_sec"], self._on_tick)
+        self.window.present()
+
+    def _on_close(self, _window):
+        self.window = None
+        if self._timer:
+            GLib.source_remove(self._timer)
+            self._timer = 0
+        return False  # GTK destroys it; with no window left the process exits
+
+    def _on_present(self):
+        if self.window is not None:
+            self.window.present()
+        return GLib.SOURCE_CONTINUE
+
+    def _on_term(self):
+        self.quit()
+        return GLib.SOURCE_REMOVE
+
+    def _on_tick(self):
+        self.refresh()
+        return GLib.SOURCE_CONTINUE
+
+    def _set_watcher(self, present):
+        self.watcher_present = present
+        if self.window is not None:
+            self.window.set_watcher_present(present)
+
+    # -- talking to the resident app ---------------------------------------
+
+    def request(self, action):
+        conn = self.get_dbus_connection()
+        if conn is None:
+            return
+        conn.call(APP_ID, OBJECT_PATH, "org.gtk.Actions", "Activate",
+                  GLib.Variant("(sava{sv})", (action, [], {})), None,
+                  Gio.DBusCallFlags.NO_AUTO_START, 3000, None, self._on_request_done, action)
+
+    @staticmethod
+    def _on_request_done(conn, result, action):
+        try:
+            conn.call_finish(result)
+        except GLib.Error as exc:
+            log.debug("resident action %s: %s", action, exc.message)
+
+    # -- used by MainWindow ------------------------------------------------
+
+    def refresh(self):
+        try:
+            self.statuses = probe.measure(self.cfg["targets"])
+        except Exception:  # noqa: BLE001 - keep the window alive
+            log.exception("measure failed")
+        if self.window is not None:
+            self.window.update(self.statuses)
+            self.window.sync_autostart()
+
+    def refresh_all(self):
+        self.request("refresh")
+        self.refresh()
+
+    def update_config(self, **changes):
+        cleaned = config.validate(dict(self.cfg, **changes))
+        interval_changed = cleaned["interval_sec"] != self.cfg["interval_sec"]
+        self.cfg = cleaned
+        try:
+            config.save(self.cfg)
+        except OSError as exc:
+            log.warning("could not save config: %s", exc)
+        self.request("reload-config")
+        if interval_changed and self._timer:
+            GLib.source_remove(self._timer)
+            self._timer = GLib.timeout_add_seconds(self.cfg["interval_sec"], self._on_tick)
+        self.refresh()
+        return self.cfg
+
+    def set_autostart(self, enabled):
+        try:
+            autostart.set_enabled(enabled)
+        except OSError as exc:
+            log.warning("could not change autostart: %s", exc)
+        self.request("refresh")  # updates the checkmark in the top-bar menu
+        if self.window is not None:
+            self.window.sync_autostart()
+
+    def quit_all(self):
+        self.request("quit")
+        # The resident app ends this process too; quit anyway in case it hangs.
+        GLib.timeout_add(500, lambda: self.quit() or GLib.SOURCE_REMOVE)
+
+    def show_about(self):
+        if self.window is None:
+            return
+        about = Adw.AboutDialog(application_name=T("app_name"), version=VERSION,
+                                application_icon="drive-harddisk-solidstate",
+                                comments=T("about_comments"), developer_name="Atsuki Seo",
+                                license_type=Gtk.License.MIT_X11)
+        about.present(self.window)
+
+
+def _name_has_owner(conn, name):
+    try:
+        return conn.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                              "org.freedesktop.DBus", "NameHasOwner",
+                              GLib.Variant("(s)", (name,)), None, Gio.DBusCallFlags.NONE,
+                              2000, None).unpack()[0]
+    except GLib.Error:
+        return False
+
+
+def run():
+    # WM_CLASS (X11) comes from the prgname; it must equal StartupWMClass so the
+    # Shell ties the window to our .desktop file and Dock icon.
+    GLib.set_prgname(APP_ID)
+    GLib.set_application_name(T("app_name"))
+    return WindowApp().run([])

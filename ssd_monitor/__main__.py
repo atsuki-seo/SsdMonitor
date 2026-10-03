@@ -29,6 +29,8 @@ def _parse_args(argv):
     group.add_argument("--probe", action="store_true",
                        help="print measurements as JSON and exit")
     group.add_argument("--version", action="store_true", help="print the version and exit")
+    # Internal: the details window, started by the resident process.
+    group.add_argument("--window", action="store_true", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
 
@@ -58,6 +60,9 @@ def main(argv=None):
     if args.quit:
         from . import quit_client
         return quit_client.main()
+    if args.window:
+        from .window import run as run_window
+        return run_window()
     from .app import run
     return run(background=args.background)
 

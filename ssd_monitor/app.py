@@ -1,20 +1,23 @@
-"""Resident application: lifecycle, actions, polling and fan-out to the UIs."""
+"""Resident application: lifecycle, actions, polling and fan-out to the UIs.
+
+The resident process deliberately does not load GTK. The details window runs
+in a child process (`ssd-monitor --window`, see window.py) that exits when it
+is closed, so showing it never grows the memory of the long-lived process
+(design 11, K1).
+"""
 
 import logging
 import signal
+import sys
 
-import gi
+from gi.repository import Gio, GLib
 
-gi.require_version("Gtk", "4.0")
-gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
-
-from . import APP_ID, autostart, config, model, probe  # noqa: E402
-from .launcher_entry import LauncherEntry  # noqa: E402
-from .menu import MENU_PATH, Menu  # noqa: E402
-from .model import Severity  # noqa: E402
-from .sni import SniItem  # noqa: E402
-from .strings import T  # noqa: E402
+from . import APP_ID, autostart, config, model, probe
+from .launcher_entry import LauncherEntry
+from .menu import MENU_PATH, Menu
+from .model import Severity
+from .sni import SniItem
+from .strings import T
 
 log = logging.getLogger(__name__)
 
@@ -23,13 +26,13 @@ ICON_WARNING = "dialog-warning-symbolic"
 LABEL_GUIDE = "999.9 GB"
 
 
-class SsdMonitorApp(Adw.Application):
+class SsdMonitorApp(Gio.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID,
                          flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.cfg = dict(config.DEFAULTS)
         self.statuses = []
-        self.window = None
+        self.window_proc = None
         self.sni = None
         self.menu = None
         self.launcher = None
@@ -42,17 +45,18 @@ class SsdMonitorApp(Adw.Application):
     # -- lifecycle ---------------------------------------------------------
 
     def do_startup(self):
-        Adw.Application.do_startup(self)
+        Gio.Application.do_startup(self)
         self.hold()
         self.cfg = config.load()
 
+        # Exported on org.gtk.Actions: used by --quit, by notifications and
+        # by the window process.
         for name, callback in (("quit", self.quit_app), ("refresh", self.refresh),
-                               ("open", self.open_window), ("about", self._show_about)):
+                               ("open", self.open_window),
+                               ("reload-config", self.reload_config)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda _a, _p, cb=callback: cb())
             self.add_action(action)
-        self.set_accels_for_action("app.quit", ["<Control>q"])
-        self.set_accels_for_action("app.refresh", ["F5", "<Control>r"])
 
         conn = self.get_dbus_connection()
         conn.set_exit_on_close(False)
@@ -113,9 +117,10 @@ class SsdMonitorApp(Adw.Application):
             self.launcher.hide()
 
     def _close_window(self):
-        if self.window is not None:
-            window, self.window = self.window, None
-            window.destroy()
+        if self.window_proc is not None:
+            # The window process also exits on its own once our bus name goes.
+            self.window_proc.send_signal(signal.SIGTERM)
+            self.window_proc = None
 
     def _stop_sni(self):
         if self.sni:
@@ -175,8 +180,6 @@ class SsdMonitorApp(Adw.Application):
         self.menu.set_lines([(s.mount, model.menu_line(s, cfg["units"])) for s in statuses])
         self.menu.set_autostart(autostart.is_enabled())
         self._send_launcher(label_status, worst)
-        if self.window is not None:
-            self.window.update(statuses)
 
     def _send_launcher(self, label_status=None, worst=None):
         if label_status is None:
@@ -229,31 +232,22 @@ class SsdMonitorApp(Adw.Application):
             # A new watcher usually means GNOME Shell restarted: the Dock lost
             # our progress bar too, so send it again right away.
             self._send_launcher()
-        if self.window is not None:
-            self.window.set_watcher_present(present)
 
     # -- settings ----------------------------------------------------------
 
-    def update_config(self, **changes):
-        merged = dict(self.cfg, **changes)
-        cleaned = config.validate(merged)
-        interval_changed = cleaned["interval_sec"] != self.cfg["interval_sec"]
-        threshold_changed = (cleaned["warn_free_percent"], cleaned["crit_free_percent"]) != (
-            self.cfg["warn_free_percent"], self.cfg["crit_free_percent"])
-        self.cfg = cleaned
-        try:
-            config.save(self.cfg)
-        except OSError as exc:
-            log.warning("could not save config: %s", exc)
-        if interval_changed:
+    def reload_config(self):
+        """Re-read the settings after the window process saved them."""
+        old = self.cfg
+        self.cfg = config.load()
+        if self.cfg["interval_sec"] != old["interval_sec"]:
             self._schedule()
-        if threshold_changed:
+        if (self.cfg["warn_free_percent"], self.cfg["crit_free_percent"]) != (
+                old["warn_free_percent"], old["crit_free_percent"]):
             # Re-evaluate from scratch so a raised threshold notifies at once.
             for mount in self._severity.levels:
                 self.withdraw_notification(f"severity-{mount}")
             self._severity.reset()
         self.refresh()
-        return self.cfg
 
     def set_autostart(self, enabled):
         try:
@@ -261,41 +255,38 @@ class SsdMonitorApp(Adw.Application):
         except OSError as exc:
             log.warning("could not change autostart: %s", exc)
         self.menu.set_autostart(autostart.is_enabled())
-        if self.window is not None:
-            self.window.sync_autostart()
 
-    # -- window ------------------------------------------------------------
+    # -- window process ----------------------------------------------------
 
     def open_window(self):
         if self._quitting:
             return
-        if self.window is None:
-            from .window import MainWindow
-            self.window = MainWindow(self)
-            self.window.connect("close-request", self._on_window_close)
         self.refresh()
-        self.window.present()
+        if self.window_proc is not None:
+            # Already open: ask it to come to the front.
+            self.window_proc.send_signal(signal.SIGUSR1)
+            return
+        try:
+            proc = Gio.Subprocess.new([sys.executable, "-P", "-m", "ssd_monitor", "--window"],
+                                      Gio.SubprocessFlags.NONE)
+        except GLib.Error as exc:
+            log.error("could not start the window: %s", exc.message)
+            return
+        self.window_proc = proc
+        proc.wait_async(None, self._on_window_exit)
 
-    def _on_window_close(self, window):
-        if window is self.window:
-            self.window = None
-        return False  # let GTK destroy it; the app stays resident via hold()
-
-    def _show_about(self):
-        if self.window is None:
-            self.open_window()
-        from . import VERSION
-        about = Adw.AboutDialog(application_name=T("app_name"), version=VERSION,
-                                application_icon="drive-harddisk-solidstate",
-                                comments=T("about_comments"), developer_name="Atsuki Seo",
-                                license_type=Gtk.License.MIT_X11)
-        about.present(self.window)
+    def _on_window_exit(self, proc, result):
+        try:
+            proc.wait_finish(result)
+        except GLib.Error:
+            pass
+        if proc is self.window_proc:
+            self.window_proc = None
+        if not proc.get_successful() and not self._quitting:
+            log.warning("window process ended with status %d", proc.get_status())
 
 
 def run(background=False):
-    # WM_CLASS (X11) comes from the prgname; it must equal StartupWMClass so the
-    # Shell ties the window to our .desktop file and Dock icon.
-    GLib.set_prgname(APP_ID)
     GLib.set_application_name(T("app_name"))
     app = SsdMonitorApp()
     argv = ["ssd-monitor"] + (["--background"] if background else [])
