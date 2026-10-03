@@ -1,9 +1,8 @@
-"""Resident application: lifecycle, actions, polling and fan-out to the UIs.
-
-The resident process deliberately does not load GTK. The details window runs
+"""The resident process deliberately does not load GTK. The details window runs
 in a child process (`ssd-monitor --window`, see window.py) that exits when it
-is closed, so showing it never grows the memory of the long-lived process
-(design 11, K1).
+is closed, so showing it never grows the memory of the long-lived process.
+(With GTK loaded here, RSS was ~145 MB on X11 and kept growing every time the
+window had been shown.)
 """
 
 import logging
@@ -42,8 +41,6 @@ class SsdMonitorApp(Gio.Application):
         self._mount_monitor = None
         self._quitting = False
 
-    # -- lifecycle ---------------------------------------------------------
-
     def do_startup(self):
         Gio.Application.do_startup(self)
         self.hold()
@@ -53,8 +50,6 @@ class SsdMonitorApp(Gio.Application):
             self._save({"autostart": autostart.is_enabled()})
         self._apply_autostart()
 
-        # Exported on org.gtk.Actions: used by --quit, by notifications and
-        # by the window process.
         for name, callback in (("quit", self.quit_app), ("refresh", self.refresh),
                                ("open", self.open_window),
                                ("reload-config", self.reload_config)):
@@ -97,7 +92,6 @@ class SsdMonitorApp(Gio.Application):
         self.open_window()
 
     def quit_app(self):
-        """Orderly shutdown (design 6.5): timer, Dock bar, windows, release."""
         if self._quitting:
             return
         self._quitting = True
@@ -147,8 +141,6 @@ class SsdMonitorApp(Gio.Application):
     def _on_bus_closed(self, _conn, _remote_vanished, _error):
         log.info("session bus closed")
         self.quit_app()
-
-    # -- polling -----------------------------------------------------------
 
     def _schedule(self):
         self._stop_timer()
@@ -237,10 +229,7 @@ class SsdMonitorApp(Gio.Application):
             # our progress bar too, so send it again right away.
             self._send_launcher()
 
-    # -- settings ----------------------------------------------------------
-
     def reload_config(self):
-        """Re-read the settings after the window process saved them."""
         old = self.cfg
         self.cfg = config.load()
         if self.cfg["autostart"] != old["autostart"]:
@@ -256,7 +245,6 @@ class SsdMonitorApp(Gio.Application):
         self.refresh()
 
     def set_autostart(self, enabled):
-        """Top-bar menu toggle: store the choice, then follow it with the file."""
         self._save({"autostart": bool(enabled)})
         self._apply_autostart()
         self.menu.set_autostart(bool(self.cfg["autostart"]))
@@ -274,14 +262,11 @@ class SsdMonitorApp(Gio.Application):
         except OSError as exc:
             log.warning("could not update the autostart entry: %s", exc)
 
-    # -- window process ----------------------------------------------------
-
     def open_window(self):
         if self._quitting:
             return
         self.refresh()
         if self.window_proc is not None:
-            # Already open: ask it to come to the front.
             self.window_proc.send_signal(signal.SIGUSR1)
             return
         try:

@@ -1,8 +1,3 @@
-"""User-facing UI strings (single place for all text shown to the user).
-
-Japanese is used when the message locale is Japanese, English otherwise.
-"""
-
 import os
 
 _EN = {
@@ -113,7 +108,6 @@ _current = _TABLES[_detect_lang()]
 
 
 def set_language(lang):
-    """Force a language ("en" or "ja"); used by tests."""
     global _current
     _current = _TABLES[lang]
 

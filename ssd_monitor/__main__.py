@@ -1,6 +1,4 @@
-"""Command-line entry point.
-
---quit, --probe and --version are handled without creating the GTK
+"""--quit, --probe and --version are handled without creating the GTK
 application, so they never wait on (or start) the resident instance.
 """
 
@@ -29,7 +27,6 @@ def _parse_args(argv):
     group.add_argument("--probe", action="store_true",
                        help="print measurements as JSON and exit")
     group.add_argument("--version", action="store_true", help="print the version and exit")
-    # Internal: the details window, started by the resident process.
     group.add_argument("--window", action="store_true", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 

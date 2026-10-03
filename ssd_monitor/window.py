@@ -15,7 +15,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import APP_ID, OBJECT_PATH, VERSION, config, model, probe  # noqa: E402
+from . import APP_ID, AUTHOR, OBJECT_PATH, VERSION, config, model, probe  # noqa: E402
 from .strings import T  # noqa: E402
 
 log = logging.getLogger(__name__)
@@ -44,7 +44,6 @@ def _install_css():
 
 
 class VolumeCard(Adw.PreferencesGroup):
-    """One monitored mount point: device line, usage bar and numbers."""
 
     def __init__(self, window, mount):
         super().__init__(title=GLib.markup_escape_text(mount))
@@ -148,8 +147,6 @@ class MainWindow(Adw.ApplicationWindow):
         self.sync_settings()
         self.update(app.statuses)
 
-    # -- settings widgets --------------------------------------------------
-
     def _build_settings(self):
         group = Adw.PreferencesGroup(title=T("win_settings"))
 
@@ -198,7 +195,6 @@ class MainWindow(Adw.ApplicationWindow):
         return group
 
     def sync_settings(self):
-        """Push the current config into the widgets without feedback loops."""
         cfg = self.app.cfg
         self._syncing = True
         try:
@@ -260,8 +256,6 @@ class MainWindow(Adw.ApplicationWindow):
         if not self._syncing:
             self.app.set_autostart(row.get_active())
 
-    # -- targets -----------------------------------------------------------
-
     def _populate_add_menu(self, button):
         menu = Gio.Menu()
         current = set(self.app.cfg["targets"])
@@ -285,8 +279,6 @@ class MainWindow(Adw.ApplicationWindow):
         if targets:
             self._apply(targets=targets)
 
-    # -- status ------------------------------------------------------------
-
     def set_watcher_present(self, present):
         self.watcher_banner.set_revealed(not present)
 
@@ -309,7 +301,6 @@ class MainWindow(Adw.ApplicationWindow):
 
 
 class WindowApp(Adw.Application):
-    """Owns the window, the local measurements and the link to the resident app."""
 
     def __init__(self):
         # NON_UNIQUE: the resident process owns APP_ID on the bus. Using the
@@ -376,8 +367,6 @@ class WindowApp(Adw.Application):
         if self.window is not None:
             self.window.set_watcher_present(present)
 
-    # -- talking to the resident app ---------------------------------------
-
     def request(self, action):
         conn = self.get_dbus_connection()
         if conn is None:
@@ -392,8 +381,6 @@ class WindowApp(Adw.Application):
             conn.call_finish(result)
         except GLib.Error as exc:
             log.debug("resident action %s: %s", action, exc.message)
-
-    # -- used by MainWindow ------------------------------------------------
 
     def refresh(self):
         # Pick up changes made from the top-bar menu (start at login).
@@ -440,7 +427,7 @@ class WindowApp(Adw.Application):
             return
         about = Adw.AboutDialog(application_name=T("app_name"), version=VERSION,
                                 application_icon="drive-harddisk-solidstate",
-                                comments=T("about_comments"), developer_name="Atsuki Seo",
+                                comments=T("about_comments"), developer_name=AUTHOR,
                                 license_type=Gtk.License.MIT_X11)
         about.present(self.window)
 

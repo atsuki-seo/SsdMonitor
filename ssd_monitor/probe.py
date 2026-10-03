@@ -1,9 +1,3 @@
-"""Disk discovery and measurement.
-
-Everything reads from a configurable filesystem root so that tests can point
-it at a fake /proc and /sys tree under tests/fixtures.
-"""
-
 import logging
 import os
 import re
@@ -48,7 +42,6 @@ def _unescape(text):
 
 
 def parse_mountinfo(text):
-    """Parse /proc/<pid>/mountinfo. Later entries win for the same mount point."""
     entries = []
     for line in text.splitlines():
         fields = line.split()
@@ -71,7 +64,6 @@ def read_mountinfo(root="/"):
 
 
 def mounted_points(entries):
-    """Map mount point -> the topmost MountEntry mounted there."""
     result = {}
     for entry in entries:
         result[entry.mount_point] = entry
@@ -83,7 +75,6 @@ def _sys_block(root, name):
 
 
 def block_device_name(entry, root="/"):
-    """Kernel block device name (e.g. nvme0n1p2, dm-0) behind a mount."""
     if entry.major != 0:
         path = os.path.join(root, "sys/dev/block", f"{entry.major}:{entry.minor}")
         if os.path.exists(path):
@@ -97,7 +88,6 @@ def block_device_name(entry, root="/"):
 
 
 def physical_disks(name, root="/", _depth=0):
-    """Resolve partitions and device-mapper stacks down to whole disks."""
     if _depth > 16:
         return []
     base = _sys_block(root, name)
@@ -128,7 +118,6 @@ def _read_sys(root, disk, *parts):
 
 
 def is_solid_state(disks, root="/"):
-    """True if every disk is non-rotational, False if any rotates, None if unknown."""
     if not disks:
         return None
     for disk in disks:
@@ -161,7 +150,6 @@ def describe(entry, root="/"):
 
 
 def discover(root="/", entries=None):
-    """SSD-backed local volumes, one per filesystem (shortest mount point wins)."""
     if entries is None:
         entries = read_mountinfo(root)
     best = {}
@@ -181,7 +169,6 @@ def discover(root="/", entries=None):
 
 
 def measure(targets, root="/", entries=None, statvfs=os.statvfs):
-    """Measure each target mount point. Never raises for a single bad target."""
     if entries is None:
         try:
             entries = read_mountinfo(root)

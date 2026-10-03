@@ -44,8 +44,8 @@ class Menu:
         self.server = Dbusmenu.Server.new(MENU_PATH)
         self.root = Dbusmenu.Menuitem.new()
         self.root.connect("about-to-show", self._about_to_show)
-        self._info = {}       # mount -> Menuitem
-        self._order = []      # mounts in display order
+        self._info = {}
+        self._order = []
 
         self._sep1 = _separator()
         self._refresh = self._action(T("menu_refresh"), on_refresh)
@@ -82,7 +82,6 @@ class Menu:
         return False
 
     def set_lines(self, lines):
-        """lines: list of (mount, text) shown as disabled info rows, in order."""
         mounts = [mount for mount, _ in lines]
         for mount in [m for m in self._order if m not in mounts]:
             self.root.child_delete(self._info.pop(mount))

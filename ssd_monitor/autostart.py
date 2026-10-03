@@ -29,7 +29,6 @@ def launcher_path():
 
 
 def _quote(arg):
-    """Quote an Exec argument per the Desktop Entry specification."""
     if arg and not any(c in arg for c in ' \t\n"\'\\><~|&;$*?#()`'):
         return arg
     escaped = "".join("\\" + c if c in '"`$\\' else c for c in arg)
@@ -47,7 +46,6 @@ def default_exec():
 
 
 def render(bin_exec=None, template=TEMPLATE):
-    """Autostart entry: the app entry with --background and without Actions."""
     with open(template, encoding="utf-8") as f:
         text = f.read().replace("@BIN@", bin_exec or default_exec())
     keyfile = GLib.KeyFile()

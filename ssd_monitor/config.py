@@ -49,7 +49,6 @@ def _is_percent(value):
 
 
 def validate(raw):
-    """Return a clean config dict; invalid items fall back to their defaults."""
     cfg = copy.deepcopy(DEFAULTS)
     if not isinstance(raw, dict):
         log.warning("config is not a JSON object; using defaults")
@@ -123,7 +122,6 @@ def validate(raw):
 
 
 def load(path=None):
-    """Load settings. A corrupt file is moved to <name>.bak and defaults are used."""
     path = path or default_path()
     try:
         with open(path, encoding="utf-8") as f:
@@ -155,7 +153,6 @@ def update(changes, path=None):
 
 
 def save(cfg, path=None):
-    """Write atomically: temp file in the same directory, fsync, then rename."""
     path = path or default_path()
     directory = os.path.dirname(path)
     os.makedirs(directory, exist_ok=True)

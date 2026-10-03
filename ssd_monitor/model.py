@@ -1,5 +1,3 @@
-"""Data model: disk status, severity and display formatting (pure functions)."""
-
 import enum
 from dataclasses import dataclass, field
 
@@ -22,7 +20,6 @@ class Severity(enum.IntEnum):
 
 @dataclass
 class DiskStatus:
-    """Result of measuring one monitored mount point."""
 
     mount: str
     available: bool = False
@@ -70,11 +67,6 @@ class DiskStatus:
 
 
 def format_bytes(n, units="si"):
-    """Format a byte count following the display rules of the design (6.1).
-
-    < 10 -> one decimal, >= 10 -> integer, TB and above -> two decimals.
-    A value that would round to 1000 or more is promoted to the next unit.
-    """
     base = 1000 if units == "si" else 1024
     names = _SI_UNITS if units == "si" else _IEC_UNITS
     n = max(0, int(n))
@@ -103,7 +95,6 @@ def _format_value(value, idx):
 
 
 def format_label(status, label_format="free", units="si"):
-    """Text shown next to the top-bar icon."""
     if status is None or not status.available:
         return UNAVAILABLE_LABEL
     free = format_bytes(status.free_bytes, units)
@@ -134,11 +125,6 @@ def tooltip_line(status, units="si"):
 
 
 def evaluate_severity(free_percent, previous, warn, crit, hysteresis=1.0):
-    """Severity for a free-space percentage, with hysteresis on recovery.
-
-    Leaving a level requires the free percentage to reach threshold + hysteresis;
-    entering a worse level happens as soon as it drops below the threshold.
-    """
     crit_line = crit + hysteresis if previous >= Severity.CRITICAL else crit
     warn_line = warn + hysteresis if previous >= Severity.WARNING else warn
     if free_percent < crit_line:
@@ -149,19 +135,11 @@ def evaluate_severity(free_percent, previous, warn, crit, hysteresis=1.0):
 
 
 class SeverityTracker:
-    """Per-mount severity with hysteresis, reporting notification events.
-
-    update() returns a list of (event, mount, severity) where event is
-    "notify" when a mount gets worse and "withdraw" when it improves or
-    disappears. A mount that stays at the same level produces nothing, so a
-    notification is shown once per drop below a threshold.
-    """
 
     def __init__(self):
         self.levels = {}
 
     def reset(self):
-        """Forget history (e.g. after thresholds change) without losing mounts."""
         self.levels = {mount: Severity.OK for mount in self.levels}
 
     def update(self, statuses, warn, crit):

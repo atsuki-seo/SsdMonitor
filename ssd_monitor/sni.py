@@ -29,7 +29,6 @@ _PROPERTY_TYPES = {
     "XAyatanaLabel": "s", "XAyatanaLabelGuide": "s", "XAyatanaOrderingIndex": "u",
 }
 
-# Property -> signal emitted when it changes.
 _CHANGE_SIGNALS = {
     "Title": "NewTitle",
     "IconName": "NewIcon",
@@ -72,8 +71,6 @@ class SniItem:
         self._name_acquired = False
         self.watcher_present = False
 
-    # -- lifecycle ---------------------------------------------------------
-
     def start(self):
         info = load_interface_info()
         self._reg_id = self._conn.register_object(
@@ -96,13 +93,10 @@ class SniItem:
             self._conn.unregister_object(self._reg_id)
             self._reg_id = 0
 
-    # -- properties --------------------------------------------------------
-
     def get(self, name):
         return self._props[name]
 
     def update(self, **changes):
-        """Set properties; emit the matching SNI signal only for real changes."""
         signals = []
         for name, value in changes.items():
             if name not in _PROPERTY_TYPES:
@@ -148,8 +142,6 @@ class SniItem:
     def _call_once(callback):
         callback()
         return GLib.SOURCE_REMOVE
-
-    # -- watcher registration ---------------------------------------------
 
     def _on_name_acquired(self, _conn, name):
         log.debug("acquired %s", name)

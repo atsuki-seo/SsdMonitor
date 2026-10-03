@@ -26,7 +26,6 @@ CMDLINE_MARKER = b"ssd_monitor"
 
 
 def pid_alive(pid):
-    """True while the process exists and is not a zombie."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
