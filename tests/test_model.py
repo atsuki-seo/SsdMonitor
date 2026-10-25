@@ -51,6 +51,14 @@ class LabelTest(unittest.TestCase):
         self.assertEqual(format_label(self.status, "used_percent"), "34% 使用")
         self.assertEqual(format_label(self.status, "free", "iec"), "563 GiB")
 
+    def test_caption(self):
+        self.assertEqual(format_label(self.status, "free", caption=True), "SSD Free 605 GB")
+        self.assertEqual(format_label(self.status, "free_percent", caption=True), "SSD Free 66%")
+        self.assertEqual(format_label(self.status, "free_and_percent", caption=True),
+                         "SSD Free 605 GB (66%)")
+        self.assertEqual(format_label(self.status, "used_percent", caption=True), "SSD Used 34%")
+        self.assertEqual(format_label(DiskStatus(mount="/x"), caption=True), "--")
+
     def test_unavailable(self):
         self.assertEqual(format_label(DiskStatus(mount="/x"), "free"), "--")
         self.assertEqual(format_label(None), "--")

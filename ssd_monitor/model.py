@@ -6,6 +6,9 @@ from .strings import T
 LABEL_FORMATS = ("free", "free_percent", "free_and_percent", "used_percent")
 UNITS = ("si", "iec")
 UNAVAILABLE_LABEL = "--"
+# Kept in English in every language: short and easy to read in the top bar.
+CAPTION_FREE = "SSD Free"
+CAPTION_USED = "SSD Used"
 
 _SI_UNITS = ("B", "kB", "MB", "GB", "TB", "PB", "EB")
 _IEC_UNITS = ("B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB")
@@ -94,10 +97,12 @@ def _format_value(value, idx):
     return f"{value:.0f}"
 
 
-def format_label(status, label_format="free", units="si"):
+def format_label(status, label_format="free", units="si", caption=False):
     if status is None or not status.available:
         return UNAVAILABLE_LABEL
     free = format_bytes(status.free_bytes, units)
+    if caption:
+        return _captioned_label(status, label_format, free)
     if label_format == "free_percent":
         return f"{status.free_percent_int}%"
     if label_format == "free_and_percent":
@@ -105,6 +110,18 @@ def format_label(status, label_format="free", units="si"):
     if label_format == "used_percent":
         return T("used_suffix", pct=status.used_percent_int)
     return free
+
+
+def _captioned_label(status, label_format, free):
+    if label_format == "used_percent":
+        return f"{CAPTION_USED} {status.used_percent_int}%"
+    if label_format == "free_percent":
+        value = f"{status.free_percent_int}%"
+    elif label_format == "free_and_percent":
+        value = f"{free} ({status.free_percent_int}%)"
+    else:
+        value = free
+    return f"{CAPTION_FREE} {value}"
 
 
 def menu_line(status, units="si"):
