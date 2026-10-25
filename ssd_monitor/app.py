@@ -166,7 +166,8 @@ class SsdMonitorApp(Gio.Application):
         worst = self._update_severity(statuses)
 
         label_status = next((s for s in statuses if s.mount == cfg["label_target"]), None)
-        label = model.format_label(label_status, cfg["label_format"], cfg["units"])
+        label = model.format_label(label_status, cfg["label_format"], cfg["units"],
+                                   cfg["label_caption"])
         tooltip = "\n".join(model.tooltip_line(s, cfg["units"]) for s in statuses)
         self.sni.update(
             XAyatanaLabel=label,

@@ -158,6 +158,8 @@ class MainWindow(Adw.ApplicationWindow):
             model=Gtk.StringList.new([T(k) for _, k in _FORMAT_KEYS]))
         self.format_row.connect("notify::selected", self._on_choice,
                                 "label_format", _FORMAT_KEYS)
+        self.caption_row = Adw.SwitchRow(title=T("set_label_caption"))
+        self.caption_row.connect("notify::active", self._on_caption_switch)
         self.units_row = Adw.ComboRow(
             title=T("set_units"), model=Gtk.StringList.new([T(k) for _, k in _UNIT_KEYS]))
         self.units_row.connect("notify::selected", self._on_choice, "units", _UNIT_KEYS)
@@ -188,7 +190,7 @@ class MainWindow(Adw.ApplicationWindow):
         add_action.connect("activate", lambda _a, param: self.add_target(param.unpack()))
         self.add_action(add_action)
 
-        for row in (self.target_row, self.format_row, self.units_row, self.interval_row,
+        for row in (self.target_row, self.format_row, self.caption_row, self.units_row, self.interval_row,
                     self.warn_row, self.crit_row, self.notify_row, self.autostart_row,
                     add_row):
             group.add(row)
@@ -205,6 +207,7 @@ class MainWindow(Adw.ApplicationWindow):
                 [self._target_label(t) for t in cfg["targets"]]))
             self.target_row.set_selected(cfg["targets"].index(cfg["label_target"]))
             self.format_row.set_selected([f for f, _ in _FORMAT_KEYS].index(cfg["label_format"]))
+            self.caption_row.set_active(cfg["label_caption"])
             self.units_row.set_selected([u for u, _ in _UNIT_KEYS].index(cfg["units"]))
             self.interval_row.set_value(cfg["interval_sec"])
             # Keep crit < warn so validation never has to reset both.
@@ -248,6 +251,9 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_number(self, row, _pspec, key):
         self._apply(**{key: int(row.get_value())})
+
+    def _on_caption_switch(self, row, _pspec):
+        self._apply(label_caption=row.get_active())
 
     def _on_notify_switch(self, row, _pspec):
         self._apply(notify=row.get_active())

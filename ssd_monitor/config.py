@@ -24,6 +24,7 @@ DEFAULTS = {
     "targets": ["/"],
     "label_target": "/",
     "label_format": "free",
+    "label_caption": False,
     "units": "si",
     "interval_sec": 30,
     "warn_free_percent": 15,
@@ -107,7 +108,7 @@ def validate(raw):
         cfg["warn_free_percent"] = DEFAULTS["warn_free_percent"]
         cfg["crit_free_percent"] = DEFAULTS["crit_free_percent"]
 
-    for key in ("notify", "welcome_shown"):
+    for key in ("label_caption", "notify", "welcome_shown"):
         if key in raw:
             if isinstance(raw[key], bool):
                 cfg[key] = raw[key]

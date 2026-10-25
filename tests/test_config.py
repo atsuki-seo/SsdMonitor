@@ -25,7 +25,7 @@ class ConfigTest(unittest.TestCase):
 
     def test_roundtrip(self):
         cfg = dict(config.DEFAULTS, targets=["/", "/data"], label_target="/data",
-                   units="iec", interval_sec=60)
+                   units="iec", interval_sec=60, label_caption=True)
         config.save(cfg, self.path)
         self.assertEqual(config.load(self.path), cfg)
         self.assertEqual(os.listdir(os.path.dirname(self.path)), ["config.json"])
@@ -34,7 +34,7 @@ class ConfigTest(unittest.TestCase):
         self.write(json.dumps({
             "targets": ["/", "relative"], "label_format": "nope", "units": "si",
             "interval_sec": 3, "warn_free_percent": "15", "crit_free_percent": 2,
-            "notify": "yes", "extra": 1, "version": 99,
+            "notify": "yes", "label_caption": 1, "extra": 1, "version": 99,
         }))
         with self.assertLogs("ssd_monitor.config", "WARNING") as logs:
             cfg = config.load(self.path)
@@ -44,7 +44,8 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(cfg["warn_free_percent"], 15)
         self.assertEqual(cfg["crit_free_percent"], 2)
         self.assertIs(cfg["notify"], True)
-        self.assertGreaterEqual(len(logs.output), 6)
+        self.assertIs(cfg["label_caption"], False)
+        self.assertGreaterEqual(len(logs.output), 7)
 
     def test_interval_bounds_and_bool(self):
         for value, expected in ((5, 5), (600, 600), (601, 30), (True, 30), (10.5, 30)):

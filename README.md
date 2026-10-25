@@ -75,6 +75,7 @@ Logs go to stderr (the journal when started from the Shell):
 | `targets` | `["/"]` | Mount points to monitor |
 | `label_target` | `"/"` | Volume shown in the top bar and on the Dock |
 | `label_format` | `"free"` | `free`, `free_percent`, `free_and_percent`, `used_percent` |
+| `label_caption` | `false` | Prefix the top-bar value with `SSD Free` (or `SSD Used` for `used_percent`), e.g. `SSD Free 59%` |
 | `units` | `"si"` | `si` (GB, like Files) or `iec` (GiB, like `df -h`) |
 | `interval_sec` | `30` | Poll interval, 5–600 s |
 | `warn_free_percent` / `crit_free_percent` | `15` / `5` | Free-space thresholds for the warning icon, notification and urgent Dock state |
